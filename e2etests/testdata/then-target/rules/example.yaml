@@ -1,0 +1,11 @@
+id: example
+description: |
+  Local println shadows the builtin.
+patterns:
+  - shape: |
+      let println = $_
+      __TARGET__
+    then:
+      patterns:
+        - shape: |
+            println($_)

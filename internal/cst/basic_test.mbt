@@ -1,0 +1,156 @@
+///|
+test "semantic view ignores formatting and exposes payloads" {
+  let compact = @untyped_cst.parse_expression("f(1, label=x)").root()
+  let spaced = @untyped_cst.parse_expression("f( 1 /* c */, label = x )").root()
+  let left = @cst.expression_root(compact)
+  let right = @cst.expression_root(spaced)
+  assert_true(left.kind is Expr_Apply)
+  assert_true(right.kind is Expr_Apply)
+  debug_inspect(
+    @cst.normalized_expr_identifier_name(@cst.child(left, "func").unwrap()),
+    content="Some(\"f\")",
+  )
+  let args = @cst.child(left, "arg").unwrap()
+  assert_eq(@cst.items(args).length(), 2)
+  debug_inspect(
+    @cst.argument_label_name(@cst.items(args)[1]),
+    content="Some(\"label\")",
+  )
+}
+
+///|
+test "interpolation semantics use the parsed expression" {
+  let root = @untyped_cst.parse_expression("\"hello \\{value}\"").root()
+  guard find_first_node(root, node => node.kind is InterpSegment_Source)
+    is Some(segment) else {
+    fail("expected interpolation source")
+  }
+  guard @cst.semantic_children(segment) is [(Some("expr"), expr)] else {
+    fail("expected only the parsed interpolation expression")
+  }
+  assert_true(expr.kind is Expr_Ident)
+  debug_inspect(@cst.string_payload(segment), content="Some(\"value\")")
+}
+
+///|
+test "groups and structure roots are normalized" {
+  let pattern = @untyped_cst.parse_expression("match x { (Some(y)) => y }").root()
+  let grouped = find_first_node(pattern, fn(node) {
+    node.kind is Pattern_Tuple &&
+    @cst.raw_child(node, "pattern_group") is Some(_)
+  }).unwrap()
+  assert_true(@cst.unwrap_groups(grouped).kind is Pattern_Constr)
+  let impls = @untyped_cst.parse_structure("fn f {}\nlet x = 1").root()
+  assert_eq(@cst.toplevel_nodes(impls).length(), 2)
+}
+
+///|
+test "constructor identities retain every qualifier" {
+  let cases = [
+    ("Ctor", "Ctor"),
+    ("@pkg.Ctor", "@pkg.Ctor"),
+    ("Type::Ctor", "Type::Ctor"),
+    ("@pkg.Type::Ctor", "@pkg.Type::Ctor"),
+    ("@pkg.Type::@other.Ctor", "@pkg.Type::@other.Ctor"),
+  ]
+  for case in cases {
+    let (source, expected) = case
+    let parsed = @untyped_cst.parse_expression(source)
+    guard parsed.diagnostics_view().is_empty() else {
+      fail("expected constructor expression to parse: \{source}")
+    }
+    let constructor_expr = @cst.expression_root(parsed.root())
+    assert_true(constructor_expr.kind is Expr_Constr)
+    assert_eq(@cst.normalized_name(constructor_expr), Some(expected))
+  }
+  let pattern = @untyped_cst.parse_expression(
+    "match input { @pkg.Type::@other.Ctor(value) => value }",
+  ).root()
+  guard find_first_node(pattern, node => node.kind is Pattern_Constr)
+    is Some(constructor_pattern) else {
+    fail("expected constructor pattern")
+  }
+  assert_eq(
+    @cst.normalized_name(constructor_pattern),
+    Some("@pkg.Type::@other.Ctor"),
+  )
+}
+
+///|
+test "qualified attributes expose metadata" {
+  let root = @untyped_cst.parse_structure("#moongrep.skip\nfn f {}").root()
+  let item = @cst.toplevel_nodes(root)[0]
+  guard @cst.attributes(item) is [attribute] else {
+    fail("expected one attribute")
+  }
+  assert_eq(attribute.qualifier, Some("moongrep"))
+  assert_eq(attribute.name, "skip")
+  assert_eq(attribute.raw_payload, "")
+}
+
+///|
+test "top-level and nested docstrings remain trivia" {
+  let first = @untyped_cst.parse_structure(
+    "///| AAA\nfn same {}",
+    name="same-doc-location",
+  )
+  let second = @untyped_cst.parse_structure(
+    "///| BBB\nfn same {}",
+    name="same-doc-location",
+  )
+  guard @cst.toplevel_nodes(first.root()) is [first_node] &&
+    @cst.toplevel_nodes(second.root()) is [second_node] else {
+    fail("expected functions")
+  }
+  assert_true(
+    find_first_node(first.root(), node => node.kind is Syntax_Token(TK_COMMENT))
+    is Some(_),
+  )
+  assert_false(semantic_tree_has_doc_trivia(first.root()))
+  assert_false(semantic_tree_has_doc_trivia(second.root()))
+  assert_eq(
+    @cst.semantic_children(first_node).length(),
+    @cst.semantic_children(second_node).length(),
+  )
+  let nested = @untyped_cst.parse_structure(
+    "struct Sample {\n  /// field docs\n  value : Int\n}",
+  )
+  guard @cst.toplevel_nodes(nested.root()) is [struct_node] else {
+    fail("expected struct")
+  }
+  assert_true(
+    find_first_node(struct_node, node => node.kind is Syntax_Token(TK_COMMENT))
+    is Some(_),
+  )
+  assert_false(semantic_tree_has_doc_trivia(struct_node))
+}
+
+///|
+fn semantic_tree_has_doc_trivia(node : @untyped_cst.CstNode) -> Bool {
+  for entry in @cst.semantic_children(node) {
+    let (label, child) = entry
+    if label == Some("doc") || child.kind is Syntax_Token(TK_COMMENT) {
+      return true
+    }
+    if semantic_tree_has_doc_trivia(child) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn find_first_node(
+  node : @untyped_cst.CstNode,
+  expected : (@untyped_cst.CstNode) -> Bool,
+) -> @untyped_cst.CstNode? {
+  if expected(node) {
+    return Some(node)
+  }
+  for entry in node.children {
+    if find_first_node(entry.1, expected) is Some(found) {
+      return Some(found)
+    }
+  }
+  None
+}

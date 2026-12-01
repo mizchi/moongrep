@@ -1,0 +1,37 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbit-community/moongrep/internal/taint/engine"
+
+import {
+  "moonbit-community/moongrep/internal/taint/cfg",
+  "moonbit-community/moongrep/internal/taint/domain",
+  "moonbit-community/moongrep/internal/taint/lowering",
+  "moonbit-community/moongrep/internal/taint/model",
+}
+
+// Values
+pub fn analyze(@cfg.PreparedFunction, @model.TaintSpec, options? : AnalysisOptions, metrics? : AnalysisMetrics) -> AnalysisResult
+
+// Errors
+
+// Types and methods
+pub(all) struct AnalysisMetrics {
+  mut block_visits : Int32
+  mut input_updates : Int32
+  mut bound_calls : Int32
+}
+pub fn AnalysisMetrics::new() -> Self
+
+pub(all) struct AnalysisOptions {
+  max_scc_rounds : Int32
+}
+pub fn AnalysisOptions::default() -> Self
+
+pub(all) enum AnalysisResult {
+  Complete(Array[@domain.SinkFinding])
+  Incomplete(Array[@lowering.Diagnostic])
+}
+
+// Type aliases
+pub using @cfg {type InvalidGraph}
+
+// Traits

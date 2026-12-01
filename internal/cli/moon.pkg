@@ -1,0 +1,35 @@
+import {
+  "moonbit-community/chalk",
+  "moonbit-community/moongrep/internal/docs",
+  "moonbit-community/moongrep/internal/fs_walk",
+  "moonbit-community/moongrep/internal/cst",
+  "moonbit-community/moongrep/internal/rule/apply" @rule_apply,
+  "moonbit-community/moongrep/internal/rule/builtin" @rule_builtin,
+  "moonbit-community/moongrep/internal/rule/compile" @rule_compile,
+  "moonbit-community/moongrep/internal/rule/load" @rule_load,
+  "moonbit-community/moongrep/internal/rule/model" @rule_model,
+  "moonbit-community/yaml",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/io",
+  "moonbitlang/core/async/os_error",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/argparse",
+  "moonbitlang/lexer/basic",
+  "moonbitlang/parser/untyped_cst",
+  "moonbitlang/core/path",
+  "moonbitlang/x/unicode",
+}
+
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/json",
+} for "wbtest"
+
+rule(
+  name: "gen_version",
+  command: "moonx moonbit-community/gen_version@0.0.2 -o $output",
+)
+
+dev_build(rule: "gen_version", input: "../../moon.mod", output: "version.mbt")
+
+supported_targets = "+wasm+native"

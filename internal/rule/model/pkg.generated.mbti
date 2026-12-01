@@ -1,0 +1,163 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbit-community/moongrep/internal/rule/model"
+
+import {
+  "moonbit-community/moongrep/internal/matching",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/string",
+  "moonbitlang/lexer/basic",
+}
+
+// Values
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror RuleLoadError {
+  NoRuleFiles(path~ : String)
+  InvalidPattern(path~ : String, shape~ : String, info~ : String)
+  InvalidRule(path~ : String, info~ : String)
+}
+pub fn RuleLoadError::output(Self, &Logger) -> Unit
+pub fn RuleLoadError::to_repr(Self) -> @debug.Repr
+pub fn RuleLoadError::to_string(Self) -> String
+pub impl Show for RuleLoadError
+
+// Types and methods
+pub(all) struct CompiledRule {
+  rule_id : String
+  description : String
+  definition : CompiledRuleDefinition
+  prefilter : RulePrefilter
+}
+
+pub(all) enum CompiledRuleDefinition {
+  Structural(CompiledStructuralRule)
+  Taint(CompiledTaintRule)
+}
+
+pub(all) struct CompiledRuleGuard {
+  name : String
+  capture_kind : RuleGuardCaptureKind
+  regex_source : String
+  regex : @string.Regex
+}
+
+pub(all) struct CompiledRulePattern {
+  source : RulePatternSpec
+  compiled : @matching.CompiledExprPattern
+  guards : Array[CompiledRuleGuard]
+}
+
+pub(all) struct CompiledStructuralPattern {
+  pattern : CompiledRulePattern
+  then_body : CompiledStructuralPatternGroup?
+}
+
+pub(all) struct CompiledStructuralPatternGroup {
+  patterns : Array[CompiledStructuralPattern]
+  patterns_not : Array[CompiledRulePattern]
+  patterns_not_mode : StructuralPatternsNotMode
+}
+
+pub(all) struct CompiledStructuralRule {
+  inside_toplevel : Array[CompiledRulePattern]
+  group : CompiledStructuralPatternGroup
+}
+
+pub(all) struct CompiledTaintRule {
+  sources : Array[CompiledTaintSource]
+  sinks : Array[CompiledTaintSink]
+  sanitizers : Array[CompiledTaintSanitizer]
+}
+
+pub(all) struct CompiledTaintSanitizer {
+  pattern : CompiledRulePattern
+  target : TaintTarget
+}
+
+pub(all) struct CompiledTaintSink {
+  pattern : CompiledRulePattern
+  target : TaintTarget
+}
+
+pub(all) struct CompiledTaintSource {
+  pattern : CompiledRulePattern
+}
+
+pub(all) enum InsideToplevelMatchMode {
+  Default
+  Exact
+  Partial
+}
+
+pub(all) struct RawRuleSpec {
+  path : String
+  rule_id : String
+  description : String
+  definition : RuleDefinitionSpec
+}
+pub fn RawRuleSpec::from_str(String, String, String) -> Self raise
+
+pub(all) enum RuleDefinitionSpec {
+  Structural(StructuralRuleSpec)
+  Taint(TaintRuleSpec)
+}
+
+pub(all) struct RuleFinding {
+  file : String
+  rule_id : String
+  description : String
+  pattern_index : Int32
+  loc : @basic.Location
+}
+
+pub(all) enum RuleGuardCaptureKind {
+  IdentifierGuard
+  ConstantGuard
+}
+
+pub(all) struct RulePatternSpec {
+  shape : String
+  guards : Map[String, String]
+  match_mode : InsideToplevelMatchMode
+}
+
+pub(all) struct RulePrefilter {
+  alternatives : Array[Array[String]]
+}
+
+pub(all) struct StructuralPatternGroupSpec {
+  patterns : Array[StructuralPatternSpec]
+  patterns_not : Array[RulePatternSpec]
+}
+
+pub(all) struct StructuralPatternSpec {
+  pattern : RulePatternSpec
+  then_body : StructuralPatternGroupSpec?
+}
+
+pub(all) enum StructuralPatternsNotMode {
+  PruneOnNegative
+  RejectUncoveredNegative
+}
+
+pub(all) struct StructuralRuleSpec {
+  inside_toplevel : Array[RulePatternSpec]
+  group : StructuralPatternGroupSpec
+}
+
+pub(all) struct TaintRuleSpec {
+  sources : Array[RulePatternSpec]
+  sinks : Array[RulePatternSpec]
+  sanitizers : Array[RulePatternSpec]
+}
+
+pub(all) enum TaintTarget {
+  Receiver
+  PositionalArg(Int32)
+  LabelledArg(label~ : String, index~ : Int32)
+}
+
+// Type aliases
+
+// Traits

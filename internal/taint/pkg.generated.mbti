@@ -1,0 +1,79 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbit-community/moongrep/internal/taint"
+
+import {
+  "moonbit-community/moongrep/internal/taint/cfg",
+  "moonbit-community/moongrep/internal/taint/domain",
+  "moonbit-community/moongrep/internal/taint/engine",
+  "moonbit-community/moongrep/internal/taint/lowering",
+  "moonbit-community/moongrep/internal/taint/model",
+  "moonbitlang/parser/untyped_cst/node",
+}
+
+// Values
+pub fn analyze(@cfg.PreparedFunction, @model.TaintSpec, options? : @engine.AnalysisOptions, metrics? : @engine.AnalysisMetrics) -> @engine.AnalysisResult
+
+pub fn prepare_function_like(@node.CstNode) -> @lowering.Preparation raise @cfg.InvalidGraph
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub using @engine {type AnalysisMetrics}
+
+pub using @engine {type AnalysisOptions}
+
+pub using @engine {type AnalysisResult}
+
+pub using @domain {type BindingId}
+
+pub using @model {type CallArgument}
+
+pub using @model {type CallEffect}
+
+pub using @model {type CallInfo}
+
+pub using @model {type CallKind}
+
+pub using @model {type CallMatcher}
+
+pub using @model {type CallModel}
+
+pub using @model {type CallOutcome}
+
+pub using @model {type CallTransfer}
+
+pub using @lowering {type Diagnostic}
+
+pub using @cfg {type InvalidGraph}
+
+pub using @domain {type ParameterPath}
+
+pub using @domain {type PathSegment}
+
+pub using @lowering {type Preparation}
+
+pub using @cfg {type PreparedFunction}
+
+pub using @domain {type SinkFinding}
+
+pub using @domain {type SinkId}
+
+pub using @model {type SourceModel}
+
+pub using @domain {type StoragePath}
+
+pub using @model {type StorageWrite}
+
+pub using @domain {type TaintOrigin}
+
+pub using @model {type TaintSpec}
+
+pub using @domain {type TaintValue}
+
+pub using @model {type UnknownCallPolicy}
+
+pub using @domain {type ValueSite}
+
+// Traits

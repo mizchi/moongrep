@@ -1,0 +1,12 @@
+import {
+  "moonbit-community/moongrep/internal/taint/cfg",
+  "moonbit-community/moongrep/internal/taint/domain",
+  "moonbit-community/moongrep/internal/taint/lowering",
+  "moonbit-community/moongrep/internal/taint/model",
+  "moonbitlang/lexer/basic",
+}
+
+import {
+  "moonbit-community/moongrep/internal/cst",
+  "moonbitlang/parser/untyped_cst",
+} for "wbtest"

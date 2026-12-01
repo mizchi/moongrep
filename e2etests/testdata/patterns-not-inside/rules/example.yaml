@@ -1,0 +1,9 @@
+id: example
+description: |
+  Wrapper payload without danger.
+patterns:
+  - shape: wrapper(__TARGET__)
+    then:
+      patterns-not:
+        - shape: danger()
+

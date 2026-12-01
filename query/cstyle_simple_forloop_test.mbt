@@ -18,31 +18,49 @@ test "query can emulate cstyle forward simple forloop patterns-not by iterating 
     #|for $(counter:id) = $(start:exp); $(counter:id) < $(limit:exp); $(counter:id) = $(counter:id) + 1 {
     #|  $(body:exp)
     #|}
-  let captures = ExprQuery::ExprQuery(pattern).captures(
+  let captures = @query.ExprQuery::ExprQuery(pattern).captures(
     source_name="sample.mbt",
     source,
   )
   assert_eq(captures.length(), 3)
-  let filtered_capture_maps : Array[Map[String, @matching.BoundValue]] = []
+  let filtered_capture_maps : Array[Map[String, @query.BoundValue]] = []
   for capture in captures {
     if capture.get("counter") is Some(Single(counter_node)) &&
-      counter_node.kind is Leaf(PString(counter_name)) &&
+      @cst.normalized_name(counter_node) is Some(counter_name) &&
       capture.get("body") is Some(Single(body)) {
       // unused variable in for loop body
-      if !body.contains_unshadowed(id=counter_name) {
+      if !query_contains_unshadowed(body, counter_name) {
         filtered_capture_maps.push(capture)
       }
     }
   }
   assert_eq(filtered_capture_maps.length(), 2)
   guard filtered_capture_maps[0].get("counter") is Some(Single(first)) &&
-    first.kind is Leaf(PString(first_name)) else {
+    @cst.normalized_name(first) is Some(first_name) else {
     fail("expected first counter")
   }
   inspect(first_name, content="i")
   guard filtered_capture_maps[1].get("counter") is Some(Single(second)) &&
-    second.kind is Leaf(PString(second_name)) else {
+    @cst.normalized_name(second) is Some(second_name) else {
     fail("expected second counter")
   }
   inspect(second_name, content="k")
+}
+
+///|
+fn query_contains_unshadowed(cst : @untyped_cst.CstNode, name : String) -> Bool {
+  let mut found = false
+  let index = @cst.SourceIndex::new(cst)
+  index.walk(index.roots(), fn(region) {
+    match index.candidate(region) {
+      Direct(expr) if !found &&
+        index.resolve(index.scope(region), name) is None &&
+        @cst.normalized_expr_identifier_name(expr) == Some(name) => {
+        found = true
+        NodeVisitReturn
+      }
+      _ => NodeVisitContinue
+    }
+  })
+  found
 }

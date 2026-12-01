@@ -1,0 +1,12 @@
+import {
+  "moonbit-community/moongrep/internal/matching",
+  "moonbit-community/moongrep/internal/rule/model",
+  "moonbit-community/moongrep/internal/taint",
+  "moonbitlang/lexer/basic",
+  "moonbitlang/parser/untyped_cst",
+}
+
+import {
+  "moonbit-community/moongrep/internal/cst",
+  "moonbit-community/moongrep/internal/rule/compile",
+} for "wbtest"

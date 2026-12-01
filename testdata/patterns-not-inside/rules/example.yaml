@@ -1,8 +1,0 @@
-id: example
-description: |
-  Wrapper payload without danger.
-inside-expr:
-  - shape: wrapper(__TARGET__)
-patterns-not:
-  - shape: danger()
-

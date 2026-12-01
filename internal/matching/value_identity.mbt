@@ -1,0 +1,93 @@
+///|
+#derive(Eq)
+priv enum SemanticValue {
+  Identity(String)
+  Leaf(@untyped_cst.NodePayload)
+  Node(@untyped_cst.NodeKind, Array[(String?, Int32)])
+}
+
+///|
+impl Hash for SemanticValue with fn hash_combine(self, hasher) {
+  match self {
+    Identity(name) => {
+      hasher.combine_int(0)
+      hasher.combine_string(name)
+    }
+    Leaf(payload) => {
+      hasher.combine_int(1)
+      match payload {
+        String(value) => hasher.combine_string(value)
+        Int(value) => hasher.combine_int(value)
+        Bool(value) => hasher.combine_int(if value { 1 } else { 0 })
+      }
+    }
+    // NodeKind has Eq but no Hash. Equal child lists may collide across kinds;
+    // Map always checks the complete key, including NodeKind, before sharing.
+    Node(_, children) => {
+      hasher.combine_int(2)
+      Hash::hash_combine(children, hasher)
+    }
+  }
+}
+
+///|
+#derive(Eq, Hash)
+priv enum BoundIdentity {
+  SingleIdentity(Int32)
+  MultipleIdentity(Array[Int32])
+}
+
+///|
+/// Intern the matcher's location-insensitive equality, retaining value variants.
+pub struct ValueInterner {
+  priv nodes : Map[SemanticValue, Int32]
+  priv values : Map[BoundIdentity, Int32]
+}
+
+///|
+pub fn ValueInterner::new() -> ValueInterner {
+  { nodes: Map([]), values: Map([]), }
+}
+
+///|
+fn ValueInterner::node(
+  self : ValueInterner,
+  raw : @untyped_cst.CstNode,
+) -> Int32 {
+  let node = @cst.unwrap_groups(raw)
+  let key = if normalized_identity_node(node) &&
+    @cst.normalized_name(node) is Some(name) {
+    Identity(name)
+  } else {
+    match node.kind {
+      Leaf(payload) => Leaf(payload)
+      _ =>
+        Node(
+          node.kind,
+          @cst.semantic_children(node).map(entry => {
+            (entry.0, self.node(entry.1))
+          }),
+        )
+    }
+  }
+  if self.nodes.get(key) is Some(id) {
+    return id
+  }
+  let id = self.nodes.length()
+  self.nodes[key] = id
+  id
+}
+
+///|
+pub fn ValueInterner::intern(self : ValueInterner, value : BoundValue) -> Int32 {
+  let key = match value {
+    Single(node) => SingleIdentity(self.node(node))
+    Multiple(nodes) => MultipleIdentity(nodes.map(node => self.node(node)))
+  }
+  if self.values.get(key) is Some(id) {
+    return id
+  }
+  let id = self.values.length()
+  self.values[key] = id
+  id
+}

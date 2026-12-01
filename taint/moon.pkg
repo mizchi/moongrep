@@ -1,9 +1,0 @@
-import {
-  "moonbit-community/moongrep/untyped_ast",
-  "moonbitlang/lexer/basic",
-  "moonbitlang/core/debug",
-}
-
-import {
-  "moonbitlang/parser",
-} for "test"

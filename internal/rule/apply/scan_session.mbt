@@ -1,0 +1,265 @@
+///|
+priv enum GroupCandidateResult {
+  GroupHit(Int32, @basic.Location)
+  GroupNegative
+  GroupMiss
+}
+
+///|
+#derive(Eq, Hash)
+priv struct EvaluationKey {
+  group : Int32
+  source : Int32
+  env : Int32
+}
+
+///|
+priv struct RegionResult {
+  hit : Bool
+  rejected : Bool
+}
+
+///|
+// Expansion and publication counters are observed by white-box complexity tests.
+#warnings("-unused_field")
+priv struct ScanSession {
+  plan : ScanPlan
+  index : @cst.SourceIndex
+  values : @matching.ValueInterner
+  environments : Array[CaptureEnvironment]
+  environment_ids : Map[EnvironmentKey, Int32]
+  projections : Map[(Int32, Int32), Int32]
+  candidates : Map[EvaluationKey, GroupCandidateResult]
+  regions : Map[EvaluationKey, RegionResult]
+  mut candidate_expansions : Int32
+  mut region_expansions : Int32
+  mut publication_visits : Int32
+}
+
+///|
+fn ScanSession::new(
+  plan : ScanPlan,
+  node : @untyped_cst.CstNode,
+) -> ScanSession {
+  let session : ScanSession = {
+    plan,
+    index: @cst.SourceIndex::new(node),
+    values: @matching.ValueInterner::new(),
+    environments: [],
+    environment_ids: Map([]),
+    projections: Map([]),
+    candidates: Map([]),
+    regions: Map([]),
+    candidate_expansions: 0,
+    region_expansions: 0,
+    publication_visits: 0,
+  }
+  ignore(session.intern_environment([]))
+  session
+}
+
+///|
+fn ScanSession::key(
+  self : ScanSession,
+  group : Int32,
+  source : Int32,
+  env : Int32,
+) -> EvaluationKey {
+  { group, source, env: self.project_environment(env, group), }
+}
+
+///|
+priv enum EvaluationFrame {
+  Candidate(EvaluationKey)
+  Positive(EvaluationKey, Array[IndexedCompiledRulePattern], Int32)
+  AfterThen(
+    EvaluationKey,
+    Array[IndexedCompiledRulePattern],
+    Int32,
+    Int32,
+    @basic.Location,
+    EvaluationKey,
+  )
+  Region(EvaluationKey)
+  AfterCandidate(EvaluationKey, EvaluationKey, @cst.CursorId)
+  AfterLeft(EvaluationKey, EvaluationKey, @cst.CursorId)
+  AfterRight(EvaluationKey, RegionResult, EvaluationKey)
+}
+
+///|
+fn ScanSession::candidate(
+  self : ScanSession,
+  group : Int32,
+  region : @cst.RegionId,
+  env : Int32,
+) -> GroupCandidateResult {
+  let key = self.key(group, region, env)
+  self.evaluate(Candidate(key))
+  self.candidates[key]
+}
+
+///|
+fn ScanSession::scan(
+  self : ScanSession,
+  group : Int32,
+  region : @cst.RegionId,
+  env : Int32,
+) -> Bool {
+  let key = self.key(group, self.index.scan(region), env)
+  self.evaluate(Region(key))
+  self.succeeds(key)
+}
+
+///|
+fn ScanSession::succeeds(self : ScanSession, key : EvaluationKey) -> Bool {
+  let result = self.regions[key]
+  !result.rejected && (!self.plan.groups[key.group].has_positive || result.hit)
+}
+
+///|
+// Dependencies enter a child rule group or a successor in the source DAG.
+// A target may equal the candidate: the rule group still advances.
+fn ScanSession::evaluate(self : ScanSession, initial : EvaluationFrame) -> Unit {
+  let stack = [initial]
+  while stack.pop() is Some(frame) {
+    match frame {
+      Candidate(key) => {
+        if self.candidates.contains(key) {
+          continue
+        }
+        self.candidate_expansions += 1
+        let patterns = self.plan.groups[key.group].positive.patterns_for_candidate(
+          self.index.candidate(key.source),
+        )
+        stack.push(Positive(key, patterns, 0))
+      }
+      Positive(key, patterns, start) =>
+        self.evaluate_positive(key, patterns, start, stack)
+      AfterThen(key, patterns, next, index, loc, child) =>
+        if self.succeeds(child) {
+          self.candidates[key] = GroupHit(index, loc)
+        } else {
+          stack.push(Positive(key, patterns, next))
+        }
+      Region(key) => {
+        if self.regions.contains(key) {
+          continue
+        }
+        self.region_expansions += 1
+        match self.index.step(key.source) {
+          End => self.regions[key] = { hit: false, rejected: false, }
+          Concat(left, right) => {
+            let left = { ..key, source: left, }
+            stack.push(AfterLeft(key, left, right))
+            stack.push(Region(left))
+          }
+          Visit(region, next) => {
+            let candidate = { ..key, source: region, }
+            stack.push(AfterCandidate(key, candidate, next))
+            stack.push(Candidate(candidate))
+          }
+        }
+      }
+      AfterCandidate(key, candidate, next) =>
+        match self.candidates[candidate] {
+          GroupHit(_, _) =>
+            self.evaluate_right(
+              key,
+              { hit: true, rejected: false, },
+              next,
+              stack,
+            )
+          GroupNegative => {
+            let group = self.plan.groups[key.group]
+            self.evaluate_right(
+              key,
+              {
+                hit: false,
+                rejected: group.reject_negative || !group.has_positive,
+              },
+              next,
+              stack,
+            )
+          }
+          GroupMiss => {
+            let left = { ..key, source: self.index.children(candidate.source), }
+            stack.push(AfterLeft(key, left, next))
+            stack.push(Region(left))
+          }
+        }
+      AfterLeft(key, left, right) =>
+        self.evaluate_right(key, self.regions[left], right, stack)
+      AfterRight(key, left, right) => {
+        let right = self.regions[right]
+        self.regions[key] = {
+          hit: left.hit || right.hit,
+          rejected: left.rejected || right.rejected,
+        }
+      }
+    }
+  }
+}
+
+///|
+fn ScanSession::evaluate_right(
+  self : ScanSession,
+  key : EvaluationKey,
+  left : RegionResult,
+  right : @cst.CursorId,
+  stack : Array[EvaluationFrame],
+) -> Unit {
+  if left.rejected || right == 0 {
+    self.regions[key] = left
+  } else {
+    let right = { ..key, source: right, }
+    stack.push(AfterRight(key, left, right))
+    stack.push(Region(right))
+  }
+}
+
+///|
+fn ScanSession::evaluate_positive(
+  self : ScanSession,
+  key : EvaluationKey,
+  patterns : Array[IndexedCompiledRulePattern],
+  start : Int32,
+  stack : Array[EvaluationFrame],
+) -> Unit {
+  let group = self.plan.groups[key.group]
+  for position in start..<patterns.length() {
+    let indexed = patterns[position]
+    guard self.match_pattern(indexed.pattern, key.source, key.env)
+      is Some(matched) else {
+      continue
+    }
+    if group.children[indexed.pattern_index] is Some(child) {
+      guard matched.target is Some(target) else { continue }
+      let env = self.target_environment(matched, key.env, child)
+      let child = self.key(child, self.index.scan(target.region), env)
+      stack.push(
+        AfterThen(
+          key,
+          patterns,
+          position + 1,
+          indexed.pattern_index,
+          matched.result.loc,
+          child,
+        ),
+      )
+      stack.push(Region(child))
+      return
+    }
+    self.candidates[key] = GroupHit(indexed.pattern_index, matched.result.loc)
+    return
+  }
+  for
+    indexed in group.negative.patterns_for_candidate(
+      self.index.candidate(key.source),
+    ) {
+    if self.match_pattern(indexed.pattern, key.source, key.env) is Some(_) {
+      self.candidates[key] = GroupNegative
+      return
+    }
+  }
+  self.candidates[key] = GroupMiss
+}

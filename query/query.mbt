@@ -1,165 +1,120 @@
 ///|
-using @rule_model {
-  type CompiledRule,
-  type CompiledRulePattern,
-  type RawRuleSpec,
-}
+using @rule_model {type RulePrefilter}
 
 ///|
+#derive(Debug)
 priv suberror QueryError {
   ParseError(source_name~ : String, info~ : String)
-} derive(Debug)
+}
 
 ///|
+pub using @model {type BoundValue}
+
+///|
+/// A compiled structural expression query with its source-text prefilter.
 struct ExprQuery {
-  rule : CompiledRule
-  pattern : CompiledRulePattern
+  pattern : @matching.CompiledExprPattern
+  prefilter : RulePrefilter
 }
 
 ///|
+/// Compiles a MoonBit expression pattern into a reusable structural query.
+///
+/// Raises an error if `pattern` is not a valid MoonBit expression or contains
+/// invalid metavariables or reserved placeholders.
 pub fn ExprQuery::ExprQuery(pattern : String) -> ExprQuery raise {
-  let rules = @rule_compile.compile_rules([anonymous_pattern_rule(pattern)])
-  guard rules.length() == 1 else {
-    fail("expected one compiled anonymous pattern rule")
-  }
-  let rule = rules[0]
-  match rule.definition {
-    Structural(structural) => {
-      guard structural.patterns.length() == 1 else {
-        fail("expected one compiled structural pattern")
-      }
-      { rule, pattern: structural.patterns[0] }
-    }
-    Taint(_) => fail("expected anonymous pattern to compile as structural rule")
+  let compiled = @rule_compile.compile_expr_pattern(pattern)
+  {
+    pattern: compiled,
+    prefilter: @rule_prefilter.compile_expr_pattern_prefilter(compiled),
   }
 }
 
 ///|
+/// Parses `source` and returns the metavariable captures for each top-level
+/// structural match.
+///
+/// Uses the compiled prefilter to skip irrelevant sources and top-level items
+/// before CST traversal. Each match prunes its matched subtree before
+/// continuing with sibling expressions. Raises a parse error if `source`
+/// produces diagnostics or recovery nodes.
 pub fn ExprQuery::captures(
   self : ExprQuery,
   source_name~ : String,
   source : String,
-) -> ArrayView[Map[String, @matching.BoundValue]] raise {
-  let matches : Array[Map[String, @matching.BoundValue]] = []
-  if !@rule_prefilter.rule_is_relevant_to_source(self.rule, source) {
+) -> ArrayView[Map[String, BoundValue]] raise {
+  let matches : Array[Map[String, BoundValue]] = []
+  if !@rule_prefilter.prefilter_matches_source(self.prefilter, source) {
     return matches
   }
-  let (impls, reports) = @parser.parse_string(source, name=source_name)
+  let parsed = @untyped_cst.parse_structure(source, name=source_name)
+  let reports = parsed.diagnostics_view()
   if reports.length() > 0 {
     raise QueryError::ParseError(
       source_name~,
       info="parse failed due to \{compact_reports(reports)}",
     )
   }
-  for node in impls {
-    let impl_source = source_text_for_impl(source, node)
-    if @rule_prefilter.rule_is_relevant_to_source(self.rule, impl_source) {
-      collect_node_matches(self.pattern, @untyped_ast.from_impl(node), matches)
+  if @cst.first_recovery_node(parsed.root()) is Some(_) {
+    raise QueryError::ParseError(
+      source_name~,
+      info="parse failed due to an incomplete recovered CST node",
+    )
+  }
+  for node in @cst.toplevel_nodes(parsed.root()) {
+    let impl_source = @cst.source_text(node, source)
+    if @rule_prefilter.prefilter_matches_source(self.prefilter, impl_source) {
+      collect_node_matches(self.pattern, node, matches)
     }
   }
   matches
 }
 
 ///|
-pub fn ExprQuery::captures_from_ast(
+/// Matches this query directly against an already-parsed CST node without
+/// running the source-text prefilter.
+///
+/// Each match prunes its matched subtree before continuing with sibling
+/// expressions.
+pub fn ExprQuery::captures_from_cst(
   self : ExprQuery,
-  ast~ : @untyped_ast.Node,
-) -> ArrayView[Map[String, @matching.BoundValue]] {
-  let matches : Array[Map[String, @matching.BoundValue]] = []
-  collect_node_matches(self.pattern, ast, matches)
+  cst~ : @untyped_cst.CstNode,
+) -> ArrayView[Map[String, BoundValue]] {
+  let matches : Array[Map[String, BoundValue]] = []
+  collect_node_matches(self.pattern, cst, matches)
   matches
 }
 
 ///|
-fn anonymous_pattern_rule(pattern : String) -> RawRuleSpec {
-  {
-    path: pattern,
-    rule_id: pattern,
-    description: "Anonymous query pattern.",
-    definition: Structural({
-      inside_expr: [],
-      inside_toplevel: [],
-      patterns: [{ shape: pattern, guards: Map([]), match_mode: Default }],
-      patterns_not: [],
-      patterns_not_mode: PruneOnNegative,
-    }),
-  }
-}
-
-///|
 fn collect_node_matches(
-  pattern : CompiledRulePattern,
-  ast : @untyped_ast.Node,
-  matches : Array[Map[String, @matching.BoundValue]],
+  pattern : @matching.CompiledExprPattern,
+  cst : @untyped_cst.CstNode,
+  matches : Array[Map[String, BoundValue]],
 ) -> Unit {
-  @untyped_ast.visit_node_scoped_expr_roots(ast, fn(scoped_expr) {
-    collect_scoped_node_matches(pattern, scoped_expr, matches)
-    NodeVisitPrune
+  @cst.visit_expr_match_candidate_roots(cst, fn(candidate) {
+    if @matching.match_expr_pattern_candidate(pattern, candidate)
+      is Some(result) {
+      matches.push(capture_map_from_bindings(result.bindings))
+      NodeVisitPrune
+    } else {
+      NodeVisitContinue
+    }
   })
 }
 
 ///|
-fn collect_scoped_node_matches(
-  pattern : CompiledRulePattern,
-  scoped_expr : @untyped_ast.ScopedExprNode,
-  matches : Array[Map[String, @matching.BoundValue]],
-) -> Unit {
-  if @matching.match_expr_pattern(pattern.compiled, scoped_expr.expr)
-    is Some(result) {
-    matches.push(capture_map_from_bindings(result.bindings))
-  } else {
-    @untyped_ast.visit_node_scoped_expr_children(
-      scoped_expr.expr,
-      scoped_expr.shadowed_names,
-      fn(child) { collect_scoped_node_matches(pattern, child, matches) },
-    )
-  }
-}
-
-///|
 fn capture_map_from_bindings(
-  bindings : @hashmap.HashMap[String, @matching.BoundValue],
-) -> Map[String, @matching.BoundValue] {
-  let captures : Map[String, @matching.BoundValue] = Map([])
+  bindings : @hashmap.HashMap[String, @model.BoundValue],
+) -> Map[String, BoundValue] {
+  let captures : Map[String, BoundValue] = Map([])
   bindings.each(fn(name, value) { captures[name] = value })
   captures
 }
 
 ///|
-fn source_text_for_impl(source : String, node : @syntax.Impl) -> String {
-  source_text_for_location(source, node.loc())
-}
-
-///|
-fn source_text_for_location(source : String, loc : @basic.Location) -> String {
-  let lines = source.split("\n").to_array()
-  let start_line = loc.start.lnum
-  let end_line = loc.end.lnum
-  if start_line <= 0 || end_line <= 0 || end_line < start_line {
-    return source
-  }
-  let start_index = start_line - 1
-  let end_index = end_line
-  if start_index >= lines.length() || end_index > lines.length() {
-    return source
-  }
-  let block_lines = []
-  for line in lines[start_index:end_index] {
-    block_lines.push(line)
-  }
-  let block = block_lines.join("\n")
-  if block.length() == 0 {
-    source
-  } else {
-    block
-  }
-}
-
-///|
-fn compact_reports(reports : Array[@basic.Report]) -> String {
-  let messages : Array[String] = []
-  for report in reports {
-    messages.push(report.msg.replace_all(old="\n", new=" "))
-  }
-  messages.join(" ")
+fn compact_reports(reports : ArrayView[@basic.Report]) -> String {
+  reports
+  .iter()
+  .map(report => report.msg.replace_all(old="\n", new=" "))
+  .join(" ")
 }

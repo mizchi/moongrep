@@ -1,7 +1,8 @@
 import {
-  "moonbit-community/moongrep/cli",
-  "moonbitlang/async",
-  "moonbitlang/async/stdio",
+  "moonbit-community/moongrep/internal/cli",
+  "moonbitlang/core/async/io",
+  "moonbitlang/core/async/os_error",
+  "moonbitlang/core/async/stdio",
   "moonbitlang/core/env",
 }
 

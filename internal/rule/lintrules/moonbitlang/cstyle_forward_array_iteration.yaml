@@ -1,0 +1,21 @@
+id: cstyle_forward_array_iteration
+description: |
+  Consider using a for-in loop for this forward array traversal.
+  Before rewriting, check for array reassignment or mutation, including
+  mutations through aliases or function calls.
+
+patterns:
+  - shape: |
+      for $(counter:id) = 0; $(counter:id) < $(arr:id).length(); $(counter:id) = $(counter:id) + 1 {
+        __TARGET__
+      }
+
+    then:
+      patterns:
+        - shape: |
+            $(arr:id)[$(counter:id)]
+
+      patterns-not:
+        - shape: $(counter:id)
+        - shape: $(arr:id)
+        - shape: continue $_

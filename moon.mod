@@ -1,15 +1,15 @@
 name = "moonbit-community/moongrep"
 
-version = "0.1.17"
+version = "0.3.13"
 
 preferred_target = "wasm"
 
 import {
-  "moonbitlang/parser@0.3.10",
-  "moonbit-community/yaml@0.0.6",
+  "moonbitlang/parser@0.4.9",
+  "moonbit-community/yaml@0.0.10",
   "moonbit-community/chalk@0.0.1",
-  "moonbitlang/lexer@0.3.10",
-  "moonbitlang/async@0.20.2",
+  "moonbitlang/lexer@0.4.4",
+  "moonbitlang/x@0.5.9",
 }
 
 readme = "README.md"
@@ -21,7 +21,3 @@ license = "Apache-2.0"
 keywords = [ "linter", "grep", "refactoring", "static-analysis" ]
 
 description = "Experimental MoonBit structural search and taint-analysis tool"
-
-options(
-  exclude: [ "testdata", "e2etest" ],
-)

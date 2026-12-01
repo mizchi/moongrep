@@ -1,17 +1,15 @@
 import {
-  "moonbit-community/moongrep/matching",
-  "moonbit-community/moongrep/rule/compile" @rule_compile,
-  "moonbit-community/moongrep/rule/model" @rule_model,
-  "moonbit-community/moongrep/rule/prefilter" @rule_prefilter,
-  "moonbit-community/moongrep/untyped_ast",
+  "moonbit-community/moongrep/internal/cst",
+  "moonbit-community/moongrep/internal/matching",
+  "moonbit-community/moongrep/internal/rule/compile" @rule_compile,
+  "moonbit-community/moongrep/internal/rule/model" @rule_model,
+  "moonbit-community/moongrep/internal/rule/prefilter" @rule_prefilter,
+  "moonbit-community/moongrep/model",
   "moonbitlang/core/hashmap",
   "moonbitlang/lexer/basic",
-  "moonbitlang/parser",
-  "moonbitlang/parser/syntax",
+  "moonbitlang/parser/untyped_cst",
 }
 
 import {
-  "moonbitlang/core/list",
-  "moonbitlang/lexer",
-  "moonbitlang/parser/handrolled_parser",
+  "moonbitlang/core/bench",
 } for "test"

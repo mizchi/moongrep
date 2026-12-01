@@ -1,0 +1,318 @@
+///|
+pub type NodeId = Int32
+
+///|
+pub type RegionId = Int32
+
+///|
+pub type ScopeId = Int32
+
+///|
+pub type BindingId = Int32
+
+///|
+pub type CursorId = Int32
+
+///|
+/// A forest cursor. Shared suffixes are evaluated independently of their callers.
+#derive(Eq, Hash)
+pub(all) enum SourceStep {
+  End
+  Visit(RegionId, CursorId)
+  Concat(CursorId, CursorId)
+}
+
+///|
+#derive(Eq, Hash)
+priv enum RegionKey {
+  Node(NodeId)
+  Slice(Int32, Int32, Int32)
+}
+
+///|
+priv struct IndexedNode {
+  node : @untyped_cst.CstNode
+  children : Array[(String?, NodeId)]
+  mut scope : ScopeId
+  mut identifier_role : SourceIdentifierRole
+  mut function_body : Bool
+  mut sequence : Int32?
+  mut statement : (Int32, Int32)?
+}
+
+///|
+priv struct SourceSequence {
+  owner : NodeId
+  nodes : Array[NodeId]
+  values : Array[@untyped_cst.CstNode]
+  scopes : Array[ScopeId]
+}
+
+///|
+priv struct LexicalScope {
+  parent : ScopeId
+  binding : BindingId
+  name : String
+}
+
+///|
+/// Owned by one scan, including its lexical-resolution and traversal caches.
+pub struct SourceIndex {
+  priv mut scoped : Bool
+  priv nodes : Array[IndexedNode]
+  priv node_buckets : Map[(Int32, Int32), Array[NodeId]]
+  priv sequences : Array[SourceSequence]
+  priv scopes : Array[LexicalScope]
+  priv scope_ids : Map[(ScopeId, BindingId), ScopeId]
+  priv resolutions : Map[(ScopeId, String), BindingId?]
+  priv regions : Array[RegionKey]
+  priv region_ids : Map[RegionKey, RegionId]
+  priv steps : Array[SourceStep]
+  priv step_ids : Map[SourceStep, CursorId]
+  priv child_cursors : Map[RegionId, CursorId]
+  priv root_cursors : Map[NodeId, CursorId]
+}
+
+///|
+// Matching can capture names inside syntax wrappers even when ordinary candidate
+// traversal skips them. Keep their original references and binding identities.
+fn is_source_index_child(
+  parent : @untyped_cst.CstNode,
+  label : String?,
+  child : @untyped_cst.CstNode,
+) -> Bool {
+  if is_indexable_cst_child(label, child) {
+    return true
+  }
+  if label == Some("doc") ||
+    is_location_label(label) ||
+    is_pure_punctuation_kind(child.kind) {
+    return false
+  }
+  // Split type and constructor captures use the raw names, even when the parser
+  // also provides their combined semantic_name.
+  if parent.kind is Pattern_Constr && label == Some("name") {
+    return true
+  }
+  let semantics : Array[(String?, @untyped_cst.CstNode)] = []
+  append_syntax_semantics(semantics, label, parent, child)
+  !semantics.is_empty()
+}
+
+///|
+pub fn SourceIndex::new(root : @untyped_cst.CstNode) -> SourceIndex {
+  let self : SourceIndex = {
+    scoped: false,
+    nodes: [],
+    node_buckets: Map([]),
+    sequences: [],
+    scopes: [],
+    scope_ids: Map([]),
+    resolutions: Map([]),
+    regions: [],
+    region_ids: Map([]),
+    steps: [End],
+    step_ids: Map([]),
+    child_cursors: Map([]),
+    root_cursors: Map([]),
+  }
+  // Index raw occurrences first. Spans only choose an identity lookup bucket;
+  // reference equality, never span equality, identifies an original CST node.
+  let root_id = self.add_node(root)
+  let pending = [root_id]
+  while pending.pop() is Some(id) {
+    for (label, child) in self.nodes[id].node.children {
+      if !is_source_index_child(self.nodes[id].node, label, child) {
+        continue
+      }
+      let child_id = self.add_node(child)
+      if label == Some("body") &&
+        child.kind is Expr_Block &&
+        self.nodes[id].node.kind
+        is (Impl_Function
+        | Impl_Test
+        | Expr_Function
+        | Expr_LetFn
+        | Binding_LetRec) {
+        self.nodes[child_id].function_body = true
+      }
+      self.nodes[id].children.push((label, child_id))
+      pending.push(child_id)
+    }
+  }
+  self.index_sequences()
+  self
+}
+
+///|
+fn SourceIndex::add_node(
+  self : SourceIndex,
+  node : @untyped_cst.CstNode,
+) -> NodeId {
+  let id = self.nodes.length()
+  self.nodes.push({
+    node,
+    children: [],
+    scope: -1,
+    identifier_role: OtherName,
+    function_body: false,
+    sequence: None,
+    statement: None,
+  })
+  self.node_buckets.get_or_init(node.source_span, () => []).push(id)
+  id
+}
+
+///|
+/// Resolve an original CST reference while the matcher descends the source.
+pub fn SourceIndex::node_id(
+  self : SourceIndex,
+  node : @untyped_cst.CstNode,
+) -> NodeId {
+  if self.node_buckets.get(node.source_span) is Some(bucket) {
+    for id in bucket {
+      if physical_equal(self.nodes[id].node, node) {
+        return id
+      }
+    }
+  }
+  abort("source cursor does not belong to this index")
+}
+
+///|
+pub fn SourceIndex::node(
+  self : SourceIndex,
+  id : NodeId,
+) -> @untyped_cst.CstNode {
+  self.nodes[id].node
+}
+
+///|
+fn SourceIndex::raw(self : SourceIndex, id : NodeId, label : String) -> NodeId? {
+  for (name, child) in self.nodes[id].children {
+    if name == Some(label) {
+      return Some(child)
+    }
+  }
+  None
+}
+
+///|
+fn SourceIndex::raw_all(
+  self : SourceIndex,
+  id : NodeId,
+  label : String,
+) -> Array[NodeId] {
+  self.nodes[id].children.filter_map(entry => {
+    if entry.0 == Some(label) {
+      Some(entry.1)
+    } else {
+      None
+    }
+  })
+}
+
+///|
+fn SourceIndex::intern_region(self : SourceIndex, key : RegionKey) -> RegionId {
+  if self.region_ids.get(key) is Some(id) {
+    return id
+  }
+  let id = self.regions.length()
+  self.regions.push(key)
+  self.region_ids[key] = id
+  id
+}
+
+///|
+pub fn SourceIndex::direct(self : SourceIndex, id : NodeId) -> RegionId {
+  self.intern_region(Node(id))
+}
+
+///|
+fn SourceIndex::slice(
+  self : SourceIndex,
+  list : Int32,
+  start : Int32,
+  end : Int32,
+) -> RegionId {
+  self.intern_region(Slice(list, start, end))
+}
+
+///|
+/// Target conversion is determined by the source's role, including function bodies.
+pub fn SourceIndex::target(self : SourceIndex, id : NodeId) -> RegionId {
+  let node = self.nodes[id]
+  if node.node.kind is Expression || node.function_body {
+    if node.sequence is Some(list) {
+      return self.slice(list, 0, self.sequences[list].nodes.length())
+    }
+  }
+  self.direct(id)
+}
+
+///|
+/// The exact tail selected by a continuation matcher, including an empty tail.
+pub fn SourceIndex::continuation(
+  self : SourceIndex,
+  header : NodeId,
+  length : Int32,
+) -> RegionId {
+  let (list, start) = self.nodes[header].statement.unwrap()
+  self.slice(list, start + 1, start + length)
+}
+
+///|
+pub fn SourceIndex::candidate(
+  self : SourceIndex,
+  region : RegionId,
+) -> ExprMatchCandidate {
+  match self.regions[region] {
+    Node(id) => Direct(self.node(id))
+    Slice(list, start, end) => Sequence(self.sequences[list].values[start:end])
+  }
+}
+
+///|
+pub fn SourceIndex::scope(self : SourceIndex, region : RegionId) -> ScopeId {
+  self.ensure_scopes()
+  match self.regions[region] {
+    Node(id) => self.nodes[id].scope
+    Slice(list, start, _) => self.sequences[list].scopes[start]
+  }
+}
+
+///|
+pub fn SourceIndex::step(self : SourceIndex, cursor : CursorId) -> SourceStep {
+  self.steps[cursor]
+}
+
+///|
+fn SourceIndex::intern_step(self : SourceIndex, step : SourceStep) -> CursorId {
+  if self.step_ids.get(step) is Some(id) {
+    return id
+  }
+  let id = self.steps.length()
+  self.steps.push(step)
+  self.step_ids[step] = id
+  id
+}
+
+///|
+pub fn SourceIndex::visit(
+  self : SourceIndex,
+  region : RegionId,
+  next~ : CursorId = 0,
+) -> CursorId {
+  self.intern_step(Visit(region, next))
+}
+
+///|
+pub fn SourceIndex::scan(self : SourceIndex, region : RegionId) -> CursorId {
+  self.visit(region)
+}
+
+///|
+pub extend SourceStep with Eq::{not_equal, equal}
+
+///|
+pub extend SourceStep with Hash::{hash, hash_combine}

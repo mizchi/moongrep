@@ -1,0 +1,12 @@
+id: expr
+description: |
+  Multiple expression contexts share one inner pattern.
+patterns:
+  - shape: wrapper($(name:id), __TARGET__)
+    then:
+      patterns:
+        - shape: target($(name:id))
+  - shape: container($(name:id), __TARGET__)
+    then:
+      patterns:
+        - shape: target($(name:id))

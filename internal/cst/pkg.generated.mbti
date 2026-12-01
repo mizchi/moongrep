@@ -1,0 +1,155 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbit-community/moongrep/internal/cst"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/parser/untyped_cst/node",
+}
+
+// Values
+pub fn argument_label_name(@node.CstNode) -> String?
+
+pub fn argument_value(@node.CstNode) -> @node.CstNode?
+
+pub fn attribute_info(@node.CstNode) -> AttributeInfo?
+
+pub fn attributes(@node.CstNode) -> Array[AttributeInfo]
+
+pub fn bool_payload(@node.CstNode) -> Bool?
+
+pub fn child(@node.CstNode, String) -> @node.CstNode?
+
+pub fn constant(@node.CstNode) -> @node.CstNode?
+
+pub fn expression_nodes(@node.CstNode) -> Array[@node.CstNode]
+
+pub fn expression_root(@node.CstNode) -> @node.CstNode
+
+pub fn first_recovery_node(@node.CstNode) -> @node.CstNode?
+
+pub fn int_payload(@node.CstNode) -> Int32?
+
+pub fn is_syntax_kind(@node.NodeKind) -> Bool
+
+pub fn items(@node.CstNode) -> Array[@node.CstNode]
+
+pub fn name_node(@node.CstNode) -> @node.CstNode?
+
+pub fn normalized_expr_identifier_name(@node.CstNode) -> String?
+
+pub fn normalized_long_ident(@node.CstNode) -> String?
+
+pub fn normalized_name(@node.CstNode) -> String?
+
+pub fn normalized_pattern_identifier_name(@node.CstNode) -> String?
+
+pub fn operator_name(@node.CstNode) -> String?
+
+pub fn payload(@node.CstNode) -> @node.NodePayload?
+
+pub fn raw_child(@node.CstNode, String) -> @node.CstNode?
+
+pub fn raw_children(@node.CstNode, String) -> Array[@node.CstNode]
+
+pub fn semantic_children(@node.CstNode) -> Array[(String?, @node.CstNode)]
+
+pub fn sequence_items(@node.CstNode) -> Array[@node.CstNode]
+
+pub fn source_text(@node.CstNode, String) -> String
+
+pub fn string_payload(@node.CstNode) -> String?
+
+pub fn toplevel_nodes(@node.CstNode) -> Array[@node.CstNode]
+
+pub fn unwrap_groups(@node.CstNode) -> @node.CstNode
+
+pub fn visit_expr_match_candidate_children(ExprMatchCandidate, (ExprMatchCandidate) -> Unit) -> Unit
+
+pub fn visit_expr_match_candidate_roots(@node.CstNode, (ExprMatchCandidate) -> NodeVisitAction) -> Unit
+
+// Errors
+
+// Types and methods
+pub(all) struct AttributeInfo {
+  qualifier : String?
+  name : String
+  raw_payload : String
+  node : @node.CstNode
+}
+
+pub(all) enum ExprMatchCandidate {
+  Direct(@node.CstNode)
+  Sequence(ArrayView[@node.CstNode])
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum IdentifierBinding {
+  Lexical(Int32?)
+  NonLexical
+}
+pub fn IdentifierBinding::equal(Self, Self) -> Bool
+pub fn IdentifierBinding::hash(Self) -> Int32
+pub fn IdentifierBinding::hash_combine(Self, Hasher) -> Unit
+pub fn IdentifierBinding::not_equal(Self, Self) -> Bool
+pub fn IdentifierBinding::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct IdentifierSource {
+  name : String
+  binding : IdentifierBinding
+}
+pub fn IdentifierSource::equal(Self, Self) -> Bool
+pub fn IdentifierSource::hash(Self) -> Int32
+pub fn IdentifierSource::hash_combine(Self, Hasher) -> Unit
+pub fn IdentifierSource::not_equal(Self, Self) -> Bool
+pub fn IdentifierSource::to_repr(Self) -> @debug.Repr
+
+pub(all) enum NodeVisitAction {
+  NodeVisitContinue
+  NodeVisitPrune
+  NodeVisitReturn
+}
+
+pub struct SourceIndex {
+  // private fields
+}
+pub fn SourceIndex::candidate(Self, Int32) -> ExprMatchCandidate
+pub fn SourceIndex::children(Self, Int32) -> Int32
+pub fn SourceIndex::continuation(Self, Int32, Int32) -> Int32
+pub fn SourceIndex::direct(Self, Int32) -> Int32
+pub fn SourceIndex::identifier_source(Self, @node.CstNode) -> IdentifierSource?
+pub fn SourceIndex::new(@node.CstNode) -> Self
+pub fn SourceIndex::node(Self, Int32) -> @node.CstNode
+pub fn SourceIndex::node_id(Self, @node.CstNode) -> Int32
+pub fn SourceIndex::resolve(Self, Int32, String) -> Int32?
+pub fn SourceIndex::roots(Self) -> Int32
+pub fn SourceIndex::scan(Self, Int32) -> Int32
+pub fn SourceIndex::scope(Self, Int32) -> Int32
+pub fn SourceIndex::step(Self, Int32) -> SourceStep
+pub fn SourceIndex::target(Self, Int32) -> Int32
+pub fn SourceIndex::visit(Self, Int32, next? : Int32) -> Int32
+pub fn SourceIndex::walk(Self, Int32, (Int32) -> NodeVisitAction) -> Unit
+
+#derive(Eq, Hash)
+pub(all) enum SourceStep {
+  End
+  Visit(Int32, Int32)
+  Concat(Int32, Int32)
+}
+pub fn SourceStep::equal(Self, Self) -> Bool
+pub fn SourceStep::hash(Self) -> Int32
+pub fn SourceStep::hash_combine(Self, Hasher) -> Unit
+pub fn SourceStep::not_equal(Self, Self) -> Bool
+
+// Type aliases
+pub type BindingId = Int32
+
+pub type CursorId = Int32
+
+pub type NodeId = Int32
+
+pub type RegionId = Int32
+
+pub type ScopeId = Int32
+
+// Traits

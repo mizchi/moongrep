@@ -1,0 +1,7 @@
+id: invalid-inside-single
+description: Invalid inherited ellipsis form.
+patterns:
+  - shape: wrapper($$$items, __TARGET__)
+    then:
+      patterns:
+        - shape: target($(items:exp))

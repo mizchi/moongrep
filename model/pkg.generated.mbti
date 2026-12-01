@@ -1,0 +1,20 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbit-community/moongrep/model"
+
+import {
+  "moonbitlang/parser/untyped_cst/node",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub(all) enum BoundValue {
+  Single(@node.CstNode)
+  Multiple(Array[@node.CstNode])
+}
+
+// Type aliases
+
+// Traits

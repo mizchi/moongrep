@@ -1,0 +1,7 @@
+id: invalid-inside-kind
+description: Invalid inherited ellipsis kind.
+patterns:
+  - shape: wrapper($$$(items:exp), __TARGET__)
+    then:
+      patterns:
+        - shape: target($$$(items:id))
