@@ -29,10 +29,10 @@ The version options print the module version without requiring a subcommand.
 
 ```mooncram moonbit-community/moongrep
 $ moonx moonbit-community/moongrep --version
-0.3.13
+0.3.14
 
 $ moonx moonbit-community/moongrep -V
-0.3.13
+0.3.14
 ```
 
 ## moongrep docs
